@@ -192,6 +192,7 @@ if (window.top !== window.self) { document.documentElement.dataset.theme = 'dark
     <button type="button" class="pri" id="copyRich">Copy email</button>
     <button type="button" id="copyHtml">Copy HTML</button>
     <button type="button" id="copyGs">Copy Apps Script</button>
+    <button type="button" id="pdf">Download PDF</button>
     <span class="sp"></span>
     <div class="seg" role="group" aria-label="Preview width"><button type="button" id="wDesk" aria-pressed="true">Desktop</button><button type="button" id="wMob" aria-pressed="false">Phone</button></div>
   </div>
@@ -279,10 +280,15 @@ function calcPs(d){const basis=BASIS[d.psBasis]?d.psBasis:'commission';
 function calcRp(d){const w=(d.wallets||[]).map(x=>{const s=num(x.start),dep=num(x.deposits),wd=num(x.withdrawals),e=num(x.end),pl=e-s-dep+wd,b=s+dep;
   return{name:x.name||'Wallet',type:TYPES[x.type]?x.type:'trade',s,dep,wd,e,pl,ret:b>0?pl/b*100:null}});
  const t=w.reduce((a,x)=>({s:a.s+x.s,dep:a.dep+x.dep,wd:a.wd+x.wd,e:a.e+x.e,pl:a.pl+x.pl}),{s:0,dep:0,wd:0,e:0,pl:0});
- const base=t.s+t.dep;t.ret=base>0?t.pl/base*100:null;
+ const base=t.s+t.dep;
+ // ElSafQa's share comes off the profit: the closing balance, the result and the return shown are after it.
+ // Per wallet, the share is split over the wallets that made a profit, in proportion to that profit.
+ const fee=num(d.rpFee),feeAmt=t.pl>0?Math.round(t.pl*fee)/100:0,posPl=w.reduce((a,x)=>a+Math.max(0,x.pl),0);
+ w.forEach(x=>{x.fee=posPl>0?Math.round(feeAmt*Math.max(0,x.pl)/posPl*100)/100:0;x.eGross=x.e;x.e-=x.fee;x.pl-=x.fee;const b=x.s+x.dep;x.ret=b>0?x.pl/b*100:null});
+ t.eGross=t.e;t.e-=feeAmt;const netPl=t.pl-feeAmt;t.ret=base>0?netPl/base*100:null;
  const posE=w.reduce((a,x)=>a+Math.max(0,x.e),0);w.forEach(x=>x.share=posE>0?Math.max(0,x.e)/posE*100:0);
  const types=Object.keys(TYPES).map(k=>{const amt=w.filter(x=>x.type===k).reduce((a,x)=>a+Math.max(0,x.e),0);return{k,amt,share:posE>0?amt/posE*100:0,n:w.filter(x=>x.type===k).length}}).filter(x=>x.n);
- const fee=num(d.rpFee),feeAmt=t.pl>0?Math.round(t.pl*fee)/100:0;return{w,t,types,fee,feeAmt,netPl:t.pl-feeAmt}}
+ return{w,t,types,fee,feeAmt,netPl}}
 
 // Tokens in the greeting, message, subject and preview line; welcome-only parts switched off for the other types.
 function V(d){if(!d.kind||d.kind==='welcome')return d;
@@ -335,7 +341,7 @@ function rpCard(d,A){CD=d;const c=calcRp(d),cur=d.cur,t=c.t;
  r.push(line('Profit / loss from trading','الربح / الخسارة من التداول',A,sgm(t.pl,cur),{color:tone(t.pl),egp:eg(t.pl,1)}));
  if(c.fee>0){r.push(line(`ElSafQa share (${c.fee}% of profit)`,`حصة الصفقة (${c.fee}% من الربح)`,A,c.feeAmt?'−'+fm(c.feeAmt,cur):fm(0,cur),{egp:eg(-c.feeAmt,1)}));
   r.push(line('Your net profit','صافي ربحك',A,sgm(c.netPl,cur),{color:tone(c.netPl),egp:eg(c.netPl,1)}))}
- r.push(line('Closing balance','الرصيد في النهاية',A,fm(t.e,cur),{big:1,top:1,color:GOLD,egp:egpOf(d,t.e)}));
+ r.push(line(c.feeAmt?'Closing balance (after ElSafQa share)':'Closing balance',c.feeAmt?'الرصيد في النهاية (بعد حصة الصفقة)':'الرصيد في النهاية',A,fm(t.e,cur),{big:1,top:1,color:GOLD,egp:egpOf(d,t.e)}));
  let out=box('Portfolio summary','ملخص المحفظة',A,r.join(''));
  const al=[`<tr><td style="padding:12px 18px 2px;${F}font-size:14px;color:${MUTE};">Your capital is spread over <b style="color:${INK};">${c.w.length} wallet${c.w.length===1?'':'s'}</b>.${A?`<div dir="rtl" style="text-align:right;">رأس مالك موزع على <b style="color:${INK};">${c.w.length}</b> ${c.w.length===1?'محفظة':'محافظ'}.</div>`:''}</td></tr>`];
  c.types.forEach(x=>al.push(barRow(TYPES[x.k][0],TYPES[x.k][1],A,`${x.share.toFixed(1)}% · ${fm(x.amt,cur)}`,x.share,eg(x.amt))));
@@ -345,13 +351,13 @@ function rpCard(d,A){CD=d;const c=calcRp(d),cur=d.cur,t=c.t;
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:8px;${F}font-size:13px;color:${MUTE};"><tr>
 <td width="50%" style="padding:3px 0;">Opening${A?' · <span dir="rtl">البداية</span>':''}<br><b style="font-size:15px;color:${INK};">${fm(x.s,cur)}</b>${egS(x.s)}</td>
 <td width="50%" align="right" style="padding:3px 0;">Closing${A?' · <span dir="rtl">النهاية</span>':''}<br><b style="font-size:15px;color:${INK};">${fm(x.e,cur)}</b>${egS(x.e)}</td></tr>
-<tr><td style="padding:3px 0;">Profit / loss${A?' · <span dir="rtl">الربح / الخسارة</span>':''}<br><b style="font-size:15px;color:${tone(x.pl)};">${sgm(x.pl,cur)} (${pctTxt(x.ret,1)})</b>${egS(x.pl,1)}</td>
+<tr><td style="padding:3px 0;">${c.feeAmt?'Net profit / loss':'Profit / loss'}${A?` · <span dir="rtl">${c.feeAmt?'صافي الربح / الخسارة':'الربح / الخسارة'}</span>`:''}<br><b style="font-size:15px;color:${tone(x.pl)};">${sgm(x.pl,cur)} (${pctTxt(x.ret,1)})</b>${egS(x.pl,1)}</td>
 <td align="right" style="padding:3px 0;">${x.dep||x.wd?`Deposits / withdrawals${A?' · <span dir="rtl">إيداع / سحب</span>':''}<br><b style="font-size:15px;color:${INK};">+${fm(x.dep,cur)} / −${fm(x.wd,cur)}</b>${eg(x.dep)||eg(x.wd)?`<div style="font-size:11px;font-weight:400;color:${MUTE};">≈ +${egpOf({...CD,useEgp:true},x.dep||0.0001).replace('≈ ','')} / −${egpOf({...CD,useEgp:true},x.wd||0.0001).replace('≈ ','')}</div>`:''}`:''}</td></tr></table>
-<div style="${F}font-size:12px;color:${MUTE};padding-top:6px;">${x.share.toFixed(1)}% of your portfolio${A?` · <span dir="rtl">من محفظتك</span>`:''}</div>${bar(x.share)}</td></tr>`).join('');
+${x.fee?`<div style="${F}font-size:12px;color:${MUTE};padding-top:6px;">ElSafQa share from this wallet${A?' · <span dir="rtl">حصة الصفقة من هذه المحفظة</span>':''}: <b style="color:${INK};">−${fm(x.fee,cur)}</b> · before the share: ${fm(x.eGross,cur)}</div>`:''}<div style="${F}font-size:12px;color:${MUTE};padding-top:6px;">${x.share.toFixed(1)}% of your portfolio${A?` · <span dir="rtl">من محفظتك</span>`:''}</div>${bar(x.share)}</td></tr>`).join('');
  out+=box('Wallet by wallet','تفاصيل كل محفظة',A,ws||line('No wallets yet','',A,'–'));
  const nE=lines(d.rpNotesEn),nA=A?lines(d.rpNotesAr):[];
  if(nE.length||nA.length)out+=box('Highlights','أبرز ما حدث',A,`<tr><td style="padding:12px 18px;${F}font-size:14px;line-height:1.8;color:${INK};">${nE.map(x=>`<div>◆&nbsp; ${md(x)}</div>`).join('')}${nA.map(x=>`<div dir="rtl" style="text-align:right;">◆&nbsp; ${md(x,1)}</div>`).join('')}</td></tr>`);
- out+=`<tr><td style="padding:10px 36px 0;${F}font-size:12px;line-height:1.7;color:${MUTE};">Return = profit or loss ÷ (opening balance + deposits).${A?`<div dir="rtl" style="text-align:right;">العائد = الربح أو الخسارة ÷ (الرصيد في البداية + الإيداعات).</div>`:''}</td></tr>`;
+ out+=`<tr><td style="padding:10px 36px 0;${F}font-size:12px;line-height:1.7;color:${MUTE};">Return = ${c.feeAmt?'net profit or loss (after the ElSafQa share)':'profit or loss'} ÷ (opening balance + deposits).${A?`<div dir="rtl" style="text-align:right;">العائد = ${c.feeAmt?'صافي الربح أو الخسارة (بعد حصة الصفقة)':'الربح أو الخسارة'} ÷ (الرصيد في البداية + الإيداعات).</div>`:''}</td></tr>`;
  return out}
 
 function psPlain(d){CD=d;const c=calcPs(d),cur=d.cur,o=[d.greetEn,'',d.bodyEn.replace(/\*/g,''),'','PAYSLIP: '+fmtMonth(d.psMonth),'Pay basis: '+BASIS[c.basis][0]];
@@ -364,7 +370,7 @@ function psPlain(d){CD=d;const c=calcPs(d),cur=d.cur,o=[d.greetEn,'',d.bodyEn.re
 function rpPlain(d){CD=d;const c=calcRp(d),cur=d.cur,t=c.t,o=[d.greetEn,'',d.bodyEn.replace(/\*/g,''),'','PORTFOLIO SUMMARY: '+period(d),
  'Opening balance: '+wE(fm(t.s,cur),t.s),'Deposits: +'+wE(fm(t.dep,cur),t.dep),'Withdrawals: -'+wE(fm(t.wd,cur),t.wd),'Profit / loss: '+wE(sgm(t.pl,cur),t.pl,1)];
  if(c.fee>0)o.push(`ElSafQa share (${c.fee}%): -${wE(fm(c.feeAmt,cur),c.feeAmt)}`,'Your net profit: '+wE(sgm(c.netPl,cur),c.netPl,1));
- o.push('Closing balance: '+wE(fm(t.e,cur),t.e),'Return: '+pctTxt(t.ret,1),'','HOW YOUR CAPITAL IS DIVIDED');c.types.forEach(x=>o.push(`${TYPES[x.k][0]}: ${x.share.toFixed(1)}% (${wE(fm(x.amt,cur),x.amt)})`));
+ o.push((c.feeAmt?'Closing balance (after ElSafQa share): ':'Closing balance: ')+wE(fm(t.e,cur),t.e),'Return: '+pctTxt(t.ret,1),'','HOW YOUR CAPITAL IS DIVIDED');c.types.forEach(x=>o.push(`${TYPES[x.k][0]}: ${x.share.toFixed(1)}% (${wE(fm(x.amt,cur),x.amt)})`));
  o.push('','WALLET BY WALLET');c.w.forEach(x=>o.push(`${x.name} (${TYPES[x.type][0]}): ${wE(fm(x.s,cur),x.s)} -> ${wE(fm(x.e,cur),x.e)}, ${wE(sgm(x.pl,cur),x.pl,1)} (${pctTxt(x.ret,1)}), ${x.share.toFixed(1)}% of portfolio`));
  const n=lines(d.rpNotesEn);if(n.length)o.push('','HIGHLIGHTS',...n.map(x=>'- '+x.replace(/\*/g,'')));
  o.push('',d.closeEn,d.sigEn);if(d.lang==='bi')o.push('','----','',d.greetAr,'',d.bodyAr.replace(/\*/g,''),'',d.closeAr,d.sigAr);return o.join('\n')}
@@ -493,6 +499,12 @@ async function copyRich(html,txt){try{await navigator.clipboard.write([new Clipb
  catch(e){const div=document.createElement('div');div.contentEditable='true';div.innerHTML=html;div.style.cssText='position:fixed;left:-9999px;top:0';document.body.appendChild(div);const r=document.createRange();r.selectNodeContents(div);const s=getSelection();s.removeAllRanges();s.addRange(r);const ok=document.execCommand('copy');s.removeAllRanges();div.remove();return ok}}
 $('copyRich').onclick=async()=>{if(!guard('rich'))return;const d=read();const ok=await copyRich(build(d,false),plain(d));say(ok?(d.kind==='welcome'||!d.kind?'Email copied. Paste it into a new message, add the contract with the paperclip, then send it to yourself first.':'Email copied. Paste it into a new message and send it to yourself first to check it.'):'Copy was blocked. Use Copy HTML instead.',!ok)};
 $('copyHtml').onclick=async()=>{if(!guard('html'))return;const ok=await copyText(doc(read(),false));say(ok?'HTML copied.':'Copy was blocked by the browser.',!ok)};
+// PDF: prints the finished email on its own (dark background kept) to the browser's "Save as PDF".
+$('pdf').onclick=()=>{if(!guard('pdf'))return;const d=read();
+ const html=doc(d,true).replace('</head>',`<style>@page{size:A4;margin:0}html,body{background:#000!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}tr{break-inside:avoid;page-break-inside:avoid}</style></head>`);
+ const f=document.createElement('iframe');f.setAttribute('aria-hidden','true');f.style.cssText='position:fixed;right:0;bottom:0;width:700px;height:10px;border:0;opacity:0;pointer-events:none';
+ f.onload=()=>{setTimeout(()=>{try{f.contentWindow.focus();f.contentWindow.print()}catch(e){say('The browser blocked printing. Use Copy HTML instead.',1)}setTimeout(()=>f.remove(),60000)},400)};
+ f.srcdoc=html;document.body.appendChild(f);say('In the print window choose "Save as PDF" as the destination, then Save.')};
 $('copyGs').onclick=async()=>{if(!guard('gs'))return;const ok=await copyText(script(read()));say(ok?'Apps Script copied. Paste it into script.google.com and run sendTestToMe first.':'Copy was blocked by the browser.',!ok)};
 $('gen').onclick=()=>{const c='ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';const a=new Uint32Array(10);crypto.getRandomValues(a);$('accPass').value='Sq-'+[...a].map(n=>c[n%c.length]).join('');render()};
 const setW=m=>{frame.style.width=m?'380px':'640px';$('wMob').setAttribute('aria-pressed',m);$('wDesk').setAttribute('aria-pressed',!m);setTimeout(()=>frame.dispatchEvent(new Event('load')),300)};
