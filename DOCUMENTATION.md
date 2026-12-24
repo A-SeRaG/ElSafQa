@@ -235,7 +235,14 @@ Amounts are stored and entered in the currency set in Home → Settings (USD by 
 The *Email builder* tab makes branded ElSafQa emails (job offers, partner welcomes or blank) with a live preview, then copies them as a ready email, as HTML, or as a Google Apps Script that sends them from Gmail.
 
 - Source: `tools/email-builder.html`. `npm run build` turns it into `lib/email-builder.js` (via `tools/build-email-builder.mjs`), so edit the HTML file only.
-- Served by `/api/admin/email-builder` to the admin only (staff get 403, visitors 401), with its own security policy: it can't send data anywhere, and only this site can show it in a frame.
+- **Email type** chooses one of three emails:
+  - *Welcome / job offer* (as before).
+  - *Monthly payslip* for Live Traders: pay month, pay basis (commission %, fixed salary, or both), net trading profit, bonuses and deductions (one per line: `reason | amount`), evaluation %, payment date and method, note. Earnings, deductions and net pay are calculated. **Fill from app** takes the chosen staff member's month from the Staff tab.
+  - *Portfolio report* for account owners: a period (defaults to the current quarter), every wallet with its type (speculation / investment / other), opening and closing balance, deposits and withdrawals. The email shows the summary (opening → closing, profit or loss, return %, optional ElSafQa share % and net profit), how the capital is divided by type, each wallet's result and share of the portfolio, and highlights. **Fill from app** takes all the client's wallets (same contact number) for the period from `/api/admin/portfolio-report`.
+  - Return % = profit or loss ÷ (opening balance + deposits).
+- Amounts can be in USD or EGP, with an optional EGP value under the main totals (rate from `/api/rate`, editable).
+- In the greeting, message, subject and preview line, `{name} {nameAr} {month} {net} {period} {balance} {return}` are replaced with the real values.
+- Served by `/api/admin/email-builder` to the admin only (staff get 403, visitors 401), with its own security policy: it can read only from this site (the team app's API, for *Fill from app*), can't post data anywhere, and only this site can show it in a frame.
 - Saved templates are kept in the admin's browser (localStorage), without passwords.
 
 **Accounts and roles**
