@@ -137,7 +137,7 @@ if (window.top !== window.self) { document.documentElement.dataset.theme = 'dark
 
 <details open data-kind="payslip report"><summary>Currency</summary><div class="grp">
   <div class="row"><label>Amounts are in<select id="cur"><option>USD</option><option>EGP</option></select></label><label>1 USD in EGP<input id="egpRate" type="number" step="0.0001" min="0" inputmode="decimal"></label></div>
-  <label class="chk"><input type="checkbox" id="useEgp">Show the EGP value under the main totals</label>
+  <label class="chk"><input type="checkbox" id="useEgp">Show the EGP value under every dollar amount</label>
   <p class="hint">The rate starts as today's rate from the app.</p>
 </div></details>
 
@@ -250,7 +250,11 @@ const items=t=>lines(t||'').map(l=>{const i=l.lastIndexOf('|');return i<0?{label
 const fm=(n,cur)=>new Intl.NumberFormat('en-US',{style:'currency',currency:cur||'USD',minimumFractionDigits:2,maximumFractionDigits:2}).format(Math.abs(n)).replace(/^/,n<0?'−':'');
 const sgm=(n,cur)=>(n>0?'+':'')+fm(n,cur);
 const pctTxt=(n,signed)=>n==null?'–':(signed&&n>0?'+':'')+(n<0?'−':'')+Math.abs(n).toFixed(2)+'%';
-const egpOf=(d,n)=>d.useEgp&&d.cur==='USD'&&num(d.egpRate)>0&&n?`≈ EGP ${Math.round(Math.abs(n)*num(d.egpRate)).toLocaleString('en')}`:'';
+const egpOf=(d,n,sg)=>d.useEgp&&d.cur==='USD'&&num(d.egpRate)>0&&n?`≈ ${sg?(n>0?'+':'−'):''}EGP ${Math.round(Math.abs(n)*num(d.egpRate)).toLocaleString('en')}`:'';
+// EGP under every dollar amount of the email being built (set at the start of each card / plain text).
+let CD=null;const eg=(n,sg)=>CD?egpOf(CD,n,sg):'';
+const egS=(n,sg)=>eg(n,sg)?`<div style="font-size:11px;font-weight:400;color:#aaa18c;">${eg(n,sg)}</div>`:'';
+const wE=(s,n,sg)=>s+(eg(n,sg)?` (${eg(n,sg)})`:'');
 const fmtMonth=(m,ar)=>m?new Date(m+'-15T12:00:00').toLocaleDateString(ar?'ar-EG':'en-GB',{month:'long',year:'numeric'}):'';
 const fmtDay=(iso,ar)=>iso?new Date(iso+'T12:00:00').toLocaleDateString(ar?'ar-EG':'en-GB',{day:'numeric',month:'short',year:'numeric'}):'';
 const period=(d,ar)=>d.rpFrom&&d.rpTo?`${d.rpLabel&&!ar?d.rpLabel+' · ':''}${fmtDay(d.rpFrom,ar)} ${ar?'إلى':'to'} ${fmtDay(d.rpTo,ar)}`:'';
@@ -274,7 +278,7 @@ function calcRp(d){const w=(d.wallets||[]).map(x=>{const s=num(x.start),dep=num(
 function V(d){if(!d.kind||d.kind==='welcome')return d;
  const ps=d.kind==='payslip'?calcPs(d):null,rp=d.kind==='report'?calcRp(d):null;
  const tk=(s,ar)=>String(s??'').replace(/\{(\w+)\}/g,(m,k)=>({name:d.nameEn,nameAr:d.nameAr||d.nameEn,month:fmtMonth(d.psMonth,ar),
-  net:ps?fm(ps.net,d.cur):'',period:period(d,ar),balance:rp?fm(rp.t.e,d.cur):'',return:rp?pctTxt(rp.t.ret,1):''})[k]??m);
+  net:ps?fm(ps.net,d.cur)+(egpOf(d,ps.net)?` (${egpOf(d,ps.net)})`:''):'',period:period(d,ar),balance:rp?fm(rp.t.e,d.cur)+(egpOf(d,rp.t.e)?` (${egpOf(d,rp.t.e)})`:''):'',return:rp?pctTxt(rp.t.ret,1):''})[k]??m);
  const o={...d,useStart:false,useAcc:false,useContract:false,useSteps:false,greetEn:tk(d.greetEn),greetAr:tk(d.greetAr,1),bodyEn:tk(d.bodyEn),bodyAr:tk(d.bodyAr,1),subject:tk(d.subject),preheader:tk(d.preheader)};
  if(rp){o.roleEn=period(d);o.roleAr=period(d,1)}return o}
 
@@ -291,18 +295,18 @@ function line(en,ar,A,val,o={}){const big=o.big,col=o.color||INK;
 <td align="right" valign="top" style="${F}font-size:${big?'24px':'15px'};font-weight:700;color:${col};white-space:nowrap;padding-left:12px;">${val}${o.egp?`<div style="font-size:12px;font-weight:400;color:${MUTE};">${o.egp}</div>`:''}</td></tr></table></td></tr>`}
 const head=(en,ar,A)=>`<tr><td style="padding:14px 18px 4px;${S}font-size:11px;letter-spacing:2px;color:${GOLD};text-transform:uppercase;">${en}${A?` &nbsp;·&nbsp; <span dir="rtl" style="${F}letter-spacing:0;">${ar}</span>`:''}</td></tr>`;
 const bar=p=>{p=Math.max(0,Math.min(100,p));return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:6px;"><tr>${p>0?`<td width="${p.toFixed(1)}%" style="height:6px;line-height:6px;font-size:0;background:${GOLD};border-radius:3px;">&nbsp;</td>`:''}${p<100?`<td style="height:6px;line-height:6px;font-size:0;background:${LINE};border-radius:3px;">&nbsp;</td>`:''}</tr></table>`};
-const barRow=(en,ar,A,val,p)=>`<tr><td style="padding:8px 18px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="${F}font-size:14px;color:${INK};">${en}${A&&ar?` <span dir="rtl" style="color:${MUTE};font-size:13px;">· ${ar}</span>`:''}</td><td align="right" style="${F}font-size:14px;font-weight:700;color:${INK};white-space:nowrap;">${val}</td></tr></table>${bar(p)}</td></tr>`;
+const barRow=(en,ar,A,val,p,e='')=>`<tr><td style="padding:8px 18px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="${F}font-size:14px;color:${INK};">${en}${A&&ar?` <span dir="rtl" style="color:${MUTE};font-size:13px;">· ${ar}</span>`:''}</td><td align="right" style="${F}font-size:14px;font-weight:700;color:${INK};white-space:nowrap;">${val}${e?`<div style="font-size:11px;font-weight:400;color:${MUTE};">${e}</div>`:''}</td></tr></table>${bar(p)}</td></tr>`;
 
-function psCard(d,A){const c=calcPs(d),cur=d.cur,r=[];
+function psCard(d,A){CD=d;const c=calcPs(d),cur=d.cur,r=[];
  r.push(line('Pay month','شهر الراتب',A,esc(fmtMonth(d.psMonth))||'–'));
  r.push(line('Pay basis','طريقة الحساب',A,esc(BASIS[c.basis][0]+(c.basis!=='fixed'?` · ${c.pct}%`:'')),{sub:A?`<span dir="rtl">${BASIS[c.basis][1]}</span>`:''}));
  r.push(head('Earnings','المستحقات',A));
- if(c.basis!=='commission')r.push(line('Fixed salary','الراتب الثابت',A,fm(c.base,cur)));
- if(c.basis!=='fixed')r.push(line(`Commission (${c.pct}% of net profit)`,`العمولة (${c.pct}% من صافي الربح)`,A,fm(c.comm,cur),{sub:`Net trading profit this month: <span style="color:${tone(c.profit)};">${sgm(c.profit,cur)}</span>${c.profit<=0?' (no commission on a loss)':''}`}));
- c.add.forEach(x=>r.push(line(esc(x.label)||'Bonus','',A,'+'+fm(x.amount,cur),{color:POS})));
- r.push(line('Total earnings','إجمالي المستحقات',A,fm(c.gross,cur),{top:1}));
- if(c.ded.length){r.push(head('Deductions','الخصومات',A));c.ded.forEach(x=>r.push(line(esc(x.label)||'Deduction','',A,'−'+fm(x.amount,cur),{color:NEG})));
-  r.push(line('Total deductions','إجمالي الخصومات',A,'−'+fm(c.sd,cur),{top:1,color:NEG}))}
+ if(c.basis!=='commission')r.push(line('Fixed salary','الراتب الثابت',A,fm(c.base,cur),{egp:eg(c.base)}));
+ if(c.basis!=='fixed')r.push(line(`Commission (${c.pct}% of net profit)`,`العمولة (${c.pct}% من صافي الربح)`,A,fm(c.comm,cur),{egp:eg(c.comm),sub:`Net trading profit this month: <span style="color:${tone(c.profit)};">${wE(sgm(c.profit,cur),c.profit,1)}</span>${c.profit<=0?' (no commission on a loss)':''}`}));
+ c.add.forEach(x=>r.push(line(esc(x.label)||'Bonus','',A,'+'+fm(x.amount,cur),{color:POS,egp:eg(x.amount,1)})));
+ r.push(line('Total earnings','إجمالي المستحقات',A,fm(c.gross,cur),{top:1,egp:eg(c.gross)}));
+ if(c.ded.length){r.push(head('Deductions','الخصومات',A));c.ded.forEach(x=>r.push(line(esc(x.label)||'Deduction','',A,'−'+fm(x.amount,cur),{color:NEG,egp:eg(-x.amount,1)})));
+  r.push(line('Total deductions','إجمالي الخصومات',A,'−'+fm(c.sd,cur),{top:1,color:NEG,egp:eg(-c.sd,1)}))}
  r.push(line('Net pay','صافي الراتب',A,fm(c.net,cur),{big:1,top:1,color:GOLD,egp:egpOf(d,c.net)}));
  const ev=[];if(d.psTarget!=='')ev.push(barRow('Targets achieved','تحقيق الأهداف',A,num(d.psTarget)+'%',num(d.psTarget)));
  if(d.psInstr!=='')ev.push(barRow('Following instructions','الالتزام بالتعليمات',A,num(d.psInstr)+'%',num(d.psInstr)));
@@ -312,27 +316,27 @@ function psCard(d,A){const c=calcPs(d),cur=d.cur,r=[];
  if(d.psNoteEn||(A&&d.psNoteAr))pay.push(`<tr><td style="padding:10px 18px;${F}font-size:14px;line-height:1.8;color:${INK};">${esc(d.psNoteEn)}${A&&d.psNoteAr?`<div dir="rtl" style="text-align:right;">${esc(d.psNoteAr)}</div>`:''}</td></tr>`);
  if(pay.length)out+=box('Payment','الصرف',A,pay.join(''));return out}
 
-function rpCard(d,A){const c=calcRp(d),cur=d.cur,t=c.t;
+function rpCard(d,A){CD=d;const c=calcRp(d),cur=d.cur,t=c.t;
  const tiles=`<tr><td style="padding:16px 18px 6px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
 <td width="50%" valign="top" style="${F}"><div style="font-size:12px;color:${MUTE};">Closing balance${A?' · <span dir="rtl">الرصيد في النهاية</span>':''}</div><div style="${S}font-size:26px;font-weight:700;color:${GOLD};">${fm(t.e,cur)}</div>${egpOf(d,t.e)?`<div style="font-size:12px;color:${MUTE};">${egpOf(d,t.e)}</div>`:''}</td>
 <td width="50%" valign="top" align="right" style="${F}"><div style="font-size:12px;color:${MUTE};">Return${A?' · <span dir="rtl">العائد</span>':''}</div><div style="${S}font-size:26px;font-weight:700;color:${tone(t.ret||0)};">${pctTxt(t.ret,1)}</div></td></tr></table></td></tr>`;
- const r=[tiles,line('Opening balance','الرصيد في البداية',A,fm(t.s,cur),{top:1})];
- if(t.dep)r.push(line('Deposits','الإيداعات',A,'+'+fm(t.dep,cur)));if(t.wd)r.push(line('Withdrawals','السحوبات',A,'−'+fm(t.wd,cur)));
- r.push(line('Profit / loss from trading','الربح / الخسارة من التداول',A,sgm(t.pl,cur),{color:tone(t.pl)}));
- if(c.fee>0){r.push(line(`ElSafQa share (${c.fee}% of profit)`,`حصة الصفقة (${c.fee}% من الربح)`,A,c.feeAmt?'−'+fm(c.feeAmt,cur):fm(0,cur)));
-  r.push(line('Your net profit','صافي ربحك',A,sgm(c.netPl,cur),{color:tone(c.netPl),egp:egpOf(d,c.netPl)}))}
+ const r=[tiles,line('Opening balance','الرصيد في البداية',A,fm(t.s,cur),{top:1,egp:eg(t.s)})];
+ if(t.dep)r.push(line('Deposits','الإيداعات',A,'+'+fm(t.dep,cur),{egp:eg(t.dep,1)}));if(t.wd)r.push(line('Withdrawals','السحوبات',A,'−'+fm(t.wd,cur),{egp:eg(-t.wd,1)}));
+ r.push(line('Profit / loss from trading','الربح / الخسارة من التداول',A,sgm(t.pl,cur),{color:tone(t.pl),egp:eg(t.pl,1)}));
+ if(c.fee>0){r.push(line(`ElSafQa share (${c.fee}% of profit)`,`حصة الصفقة (${c.fee}% من الربح)`,A,c.feeAmt?'−'+fm(c.feeAmt,cur):fm(0,cur),{egp:eg(-c.feeAmt,1)}));
+  r.push(line('Your net profit','صافي ربحك',A,sgm(c.netPl,cur),{color:tone(c.netPl),egp:eg(c.netPl,1)}))}
  r.push(line('Closing balance','الرصيد في النهاية',A,fm(t.e,cur),{big:1,top:1,color:GOLD,egp:egpOf(d,t.e)}));
  let out=box('Portfolio summary','ملخص المحفظة',A,r.join(''));
  const al=[`<tr><td style="padding:12px 18px 2px;${F}font-size:14px;color:${MUTE};">Your capital is spread over <b style="color:${INK};">${c.w.length} wallet${c.w.length===1?'':'s'}</b>.${A?`<div dir="rtl" style="text-align:right;">رأس مالك موزع على <b style="color:${INK};">${c.w.length}</b> ${c.w.length===1?'محفظة':'محافظ'}.</div>`:''}</td></tr>`];
- c.types.forEach(x=>al.push(barRow(TYPES[x.k][0],TYPES[x.k][1],A,`${x.share.toFixed(1)}% · ${fm(x.amt,cur)}`,x.share)));
+ c.types.forEach(x=>al.push(barRow(TYPES[x.k][0],TYPES[x.k][1],A,`${x.share.toFixed(1)}% · ${fm(x.amt,cur)}`,x.share,eg(x.amt))));
  out+=box('How your capital is divided','توزيع رأس المال',A,al.join('')+'<tr><td style="height:8px;font-size:0;">&nbsp;</td></tr>');
  const ws=c.w.map((x,i)=>`<tr><td style="padding:14px 18px;${i?`border-top:1px solid ${LINE};`:''}">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="${F}font-size:16px;font-weight:700;color:${INK};">${esc(x.name)}</td><td align="right"><span style="display:inline-block;border:1px solid #b8860b;border-radius:20px;padding:2px 10px;${F}font-size:12px;color:${GOLD};">${TYPES[x.type][0]}${A?` · <span dir="rtl">${TYPES[x.type][1]}</span>`:''}</span></td></tr></table>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:8px;${F}font-size:13px;color:${MUTE};"><tr>
-<td width="50%" style="padding:3px 0;">Opening${A?' · <span dir="rtl">البداية</span>':''}<br><b style="font-size:15px;color:${INK};">${fm(x.s,cur)}</b></td>
-<td width="50%" align="right" style="padding:3px 0;">Closing${A?' · <span dir="rtl">النهاية</span>':''}<br><b style="font-size:15px;color:${INK};">${fm(x.e,cur)}</b></td></tr>
-<tr><td style="padding:3px 0;">Profit / loss${A?' · <span dir="rtl">الربح / الخسارة</span>':''}<br><b style="font-size:15px;color:${tone(x.pl)};">${sgm(x.pl,cur)} (${pctTxt(x.ret,1)})</b></td>
-<td align="right" style="padding:3px 0;">${x.dep||x.wd?`Deposits / withdrawals${A?' · <span dir="rtl">إيداع / سحب</span>':''}<br><b style="font-size:15px;color:${INK};">+${fm(x.dep,cur)} / −${fm(x.wd,cur)}</b>`:''}</td></tr></table>
+<td width="50%" style="padding:3px 0;">Opening${A?' · <span dir="rtl">البداية</span>':''}<br><b style="font-size:15px;color:${INK};">${fm(x.s,cur)}</b>${egS(x.s)}</td>
+<td width="50%" align="right" style="padding:3px 0;">Closing${A?' · <span dir="rtl">النهاية</span>':''}<br><b style="font-size:15px;color:${INK};">${fm(x.e,cur)}</b>${egS(x.e)}</td></tr>
+<tr><td style="padding:3px 0;">Profit / loss${A?' · <span dir="rtl">الربح / الخسارة</span>':''}<br><b style="font-size:15px;color:${tone(x.pl)};">${sgm(x.pl,cur)} (${pctTxt(x.ret,1)})</b>${egS(x.pl,1)}</td>
+<td align="right" style="padding:3px 0;">${x.dep||x.wd?`Deposits / withdrawals${A?' · <span dir="rtl">إيداع / سحب</span>':''}<br><b style="font-size:15px;color:${INK};">+${fm(x.dep,cur)} / −${fm(x.wd,cur)}</b>${eg(x.dep)||eg(x.wd)?`<div style="font-size:11px;font-weight:400;color:${MUTE};">≈ +${egpOf({...CD,useEgp:true},x.dep||0.0001).replace('≈ ','')} / −${egpOf({...CD,useEgp:true},x.wd||0.0001).replace('≈ ','')}</div>`:''}`:''}</td></tr></table>
 <div style="${F}font-size:12px;color:${MUTE};padding-top:6px;">${x.share.toFixed(1)}% of your portfolio${A?` · <span dir="rtl">من محفظتك</span>`:''}</div>${bar(x.share)}</td></tr>`).join('');
  out+=box('Wallet by wallet','تفاصيل كل محفظة',A,ws||line('No wallets yet','',A,'–'));
  const nE=lines(d.rpNotesEn),nA=A?lines(d.rpNotesAr):[];
@@ -340,18 +344,18 @@ function rpCard(d,A){const c=calcRp(d),cur=d.cur,t=c.t;
  out+=`<tr><td style="padding:10px 36px 0;${F}font-size:12px;line-height:1.7;color:${MUTE};">Return = profit or loss ÷ (opening balance + deposits).${A?`<div dir="rtl" style="text-align:right;">العائد = الربح أو الخسارة ÷ (الرصيد في البداية + الإيداعات).</div>`:''}</td></tr>`;
  return out}
 
-function psPlain(d){const c=calcPs(d),cur=d.cur,o=[d.greetEn,'',d.bodyEn.replace(/\*/g,''),'','PAYSLIP: '+fmtMonth(d.psMonth),'Pay basis: '+BASIS[c.basis][0]];
- if(c.basis!=='commission')o.push('Fixed salary: '+fm(c.base,cur));if(c.basis!=='fixed')o.push(`Commission (${c.pct}% of net profit ${sgm(c.profit,cur)}): ${fm(c.comm,cur)}`);
- c.add.forEach(x=>o.push(`${x.label}: +${fm(x.amount,cur)}`));o.push('Total earnings: '+fm(c.gross,cur));c.ded.forEach(x=>o.push(`${x.label}: -${fm(x.amount,cur)}`));
- if(c.ded.length)o.push('Total deductions: -'+fm(c.sd,cur));o.push('NET PAY: '+fm(c.net,cur));
+function psPlain(d){CD=d;const c=calcPs(d),cur=d.cur,o=[d.greetEn,'',d.bodyEn.replace(/\*/g,''),'','PAYSLIP: '+fmtMonth(d.psMonth),'Pay basis: '+BASIS[c.basis][0]];
+ if(c.basis!=='commission')o.push('Fixed salary: '+wE(fm(c.base,cur),c.base));if(c.basis!=='fixed')o.push(`Commission (${c.pct}% of net profit ${wE(sgm(c.profit,cur),c.profit,1)}): ${wE(fm(c.comm,cur),c.comm)}`);
+ c.add.forEach(x=>o.push(`${x.label}: +${wE(fm(x.amount,cur),x.amount)}`));o.push('Total earnings: '+wE(fm(c.gross,cur),c.gross));c.ded.forEach(x=>o.push(`${x.label}: -${wE(fm(x.amount,cur),x.amount)}`));
+ if(c.ded.length)o.push('Total deductions: -'+wE(fm(c.sd,cur),c.sd));o.push('NET PAY: '+wE(fm(c.net,cur),c.net));
  if(d.psTarget!=='')o.push('Targets achieved: '+num(d.psTarget)+'%');if(d.psInstr!=='')o.push('Following instructions: '+num(d.psInstr)+'%');
  if(d.psPaid)o.push('Payment date: '+fmtDay(d.psPaid));if(d.psMethod)o.push('Payment method: '+d.psMethod);if(d.psNoteEn)o.push('',d.psNoteEn);
  o.push('',d.closeEn,d.sigEn);if(d.lang==='bi')o.push('','----','',d.greetAr,'',d.bodyAr.replace(/\*/g,''),'',d.closeAr,d.sigAr);return o.join('\n')}
-function rpPlain(d){const c=calcRp(d),cur=d.cur,t=c.t,o=[d.greetEn,'',d.bodyEn.replace(/\*/g,''),'','PORTFOLIO SUMMARY: '+period(d),
- 'Opening balance: '+fm(t.s,cur),'Deposits: +'+fm(t.dep,cur),'Withdrawals: -'+fm(t.wd,cur),'Profit / loss: '+sgm(t.pl,cur)];
- if(c.fee>0)o.push(`ElSafQa share (${c.fee}%): -${fm(c.feeAmt,cur)}`,'Your net profit: '+sgm(c.netPl,cur));
- o.push('Closing balance: '+fm(t.e,cur),'Return: '+pctTxt(t.ret,1),'','HOW YOUR CAPITAL IS DIVIDED');c.types.forEach(x=>o.push(`${TYPES[x.k][0]}: ${x.share.toFixed(1)}% (${fm(x.amt,cur)})`));
- o.push('','WALLET BY WALLET');c.w.forEach(x=>o.push(`${x.name} (${TYPES[x.type][0]}): ${fm(x.s,cur)} -> ${fm(x.e,cur)}, ${sgm(x.pl,cur)} (${pctTxt(x.ret,1)}), ${x.share.toFixed(1)}% of portfolio`));
+function rpPlain(d){CD=d;const c=calcRp(d),cur=d.cur,t=c.t,o=[d.greetEn,'',d.bodyEn.replace(/\*/g,''),'','PORTFOLIO SUMMARY: '+period(d),
+ 'Opening balance: '+wE(fm(t.s,cur),t.s),'Deposits: +'+wE(fm(t.dep,cur),t.dep),'Withdrawals: -'+wE(fm(t.wd,cur),t.wd),'Profit / loss: '+wE(sgm(t.pl,cur),t.pl,1)];
+ if(c.fee>0)o.push(`ElSafQa share (${c.fee}%): -${wE(fm(c.feeAmt,cur),c.feeAmt)}`,'Your net profit: '+wE(sgm(c.netPl,cur),c.netPl,1));
+ o.push('Closing balance: '+wE(fm(t.e,cur),t.e),'Return: '+pctTxt(t.ret,1),'','HOW YOUR CAPITAL IS DIVIDED');c.types.forEach(x=>o.push(`${TYPES[x.k][0]}: ${x.share.toFixed(1)}% (${wE(fm(x.amt,cur),x.amt)})`));
+ o.push('','WALLET BY WALLET');c.w.forEach(x=>o.push(`${x.name} (${TYPES[x.type][0]}): ${wE(fm(x.s,cur),x.s)} -> ${wE(fm(x.e,cur),x.e)}, ${wE(sgm(x.pl,cur),x.pl,1)} (${pctTxt(x.ret,1)}), ${x.share.toFixed(1)}% of portfolio`));
  const n=lines(d.rpNotesEn);if(n.length)o.push('','HIGHLIGHTS',...n.map(x=>'- '+x.replace(/\*/g,'')));
  o.push('',d.closeEn,d.sigEn);if(d.lang==='bi')o.push('','----','',d.greetAr,'',d.bodyAr.replace(/\*/g,''),'',d.closeAr,d.sigAr);return o.join('\n')}
 
