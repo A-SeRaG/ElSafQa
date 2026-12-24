@@ -502,11 +502,16 @@ async function copyRich(html,txt){try{await navigator.clipboard.write([new Clipb
 $('copyRich').onclick=async()=>{if(!guard('rich'))return;const d=read();const ok=await copyRich(build(d,false),plain(d));say(ok?(d.kind==='welcome'||!d.kind?'Email copied. Paste it into a new message, add the contract with the paperclip, then send it to yourself first.':'Email copied. Paste it into a new message and send it to yourself first to check it.'):'Copy was blocked. Use Copy HTML instead.',!ok)};
 $('copyHtml').onclick=async()=>{if(!guard('html'))return;const ok=await copyText(doc(read(),false));say(ok?'HTML copied.':'Copy was blocked by the browser.',!ok)};
 // PDF: prints the finished email on its own (dark background kept) to the browser's "Save as PDF".
-$('pdf').onclick=()=>{if(!guard('pdf'))return;const d=read();
- const html=doc(d,true).replace('</head>',`<style>@page{size:A4;margin:0}html,body{background:#000!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}tr{break-inside:avoid;page-break-inside:avoid}</style></head>`);
- const f=document.createElement('iframe');f.setAttribute('aria-hidden','true');f.style.cssText='position:fixed;right:0;bottom:0;width:700px;height:10px;border:0;opacity:0;pointer-events:none';
- f.onload=()=>{setTimeout(()=>{try{f.contentWindow.focus();f.contentWindow.print()}catch(e){say('The browser blocked printing. Use Copy HTML instead.',1)}setTimeout(()=>f.remove(),60000)},400)};
- f.srcdoc=html;document.body.appendChild(f);say('In the print window choose "Save as PDF" as the destination, then Save.')};
+$('pdf').onclick=()=>{if(!guard('pdf'))return;const d=read(),W=680;
+ // One long page: the page is sized to the whole email after it is laid out, so nothing is split.
+ const html=doc(d,true).replace('</head>',`<style>html,body{margin:0;background:#000!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}</style></head>`);
+ const f=document.createElement('iframe');f.setAttribute('aria-hidden','true');f.style.cssText=`position:fixed;right:0;bottom:0;width:${W}px;height:10px;border:0;opacity:0;pointer-events:none`;
+ f.onload=async()=>{const dd=f.contentDocument;try{await dd.fonts.ready}catch(e){}
+  await Promise.all([...dd.images].map(im=>im.complete?0:new Promise(r=>{im.onload=im.onerror=r})));
+  const h=Math.ceil(Math.max(dd.documentElement.scrollHeight,dd.body.scrollHeight))+4;
+  const st=dd.createElement('style');st.textContent=`@page{size:${W}px ${h}px;margin:0}`;dd.head.appendChild(st);
+  setTimeout(()=>{try{f.contentWindow.focus();f.contentWindow.print()}catch(e){say('The browser blocked printing. Use Copy HTML instead.',1)}setTimeout(()=>f.remove(),60000)},200)};
+ f.srcdoc=html;document.body.appendChild(f);say('In the print window choose "Save as PDF" as the destination, then Save. The whole email comes out as one page.')};
 $('copyGs').onclick=async()=>{if(!guard('gs'))return;const ok=await copyText(script(read()));say(ok?'Apps Script copied. Paste it into script.google.com and run sendTestToMe first.':'Copy was blocked by the browser.',!ok)};
 $('gen').onclick=()=>{const c='ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';const a=new Uint32Array(10);crypto.getRandomValues(a);$('accPass').value='Sq-'+[...a].map(n=>c[n%c.length]).join('');render()};
 const setW=m=>{frame.style.width=m?'380px':'640px';$('wMob').setAttribute('aria-pressed',m);$('wDesk').setAttribute('aria-pressed',!m);setTimeout(()=>frame.dispatchEvent(new Event('load')),300)};
