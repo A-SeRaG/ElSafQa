@@ -104,7 +104,7 @@ if (window.top !== window.self) { document.documentElement.dataset.theme = 'dark
 
 <details open><summary>Message</summary><div class="grp">
   <p class="hint">Blank line = new paragraph. **text** = bold gold, *text* = gold.</p>
-  <p class="hint" data-kind="payslip report">Filled in for you: {name} {nameAr} {month} {net} {period} {balance} {return}. These work in the greeting, subject and preview line too.</p>
+  <p class="hint" data-kind="payslip report">Filled in for you: {name} {nameAr} {month} {net} {period} {balance} {final} {return}. These work in the greeting, subject and preview line too.</p>
   <label>English<textarea id="bodyEn" rows="9"></textarea></label>
   <label class="ar">العربية<textarea id="bodyAr" dir="rtl" rows="9"></textarea></label>
   <div class="row"><label>Sign-off (English)<input id="closeEn"></label><label class="ar">الختام (عربي)<input id="closeAr" dir="rtl"></label></div>
@@ -228,8 +228,8 @@ closeEn:'Best regards,',useEgp:true,psPct:'4',psSalary:'0',psProfit:'',psAdds:[]
 useStart:false,useAcc:false,useContract:false,useSteps:false,stepsEn:'',stepsAr:'',
 subject:'Your ElSafQa payslip for {month}',preheader:'Net pay {net}. The full breakdown is inside.'},
 report:{...BASE,kind:'report',nameEn:'',nameAr:'',roleEn:'',roleAr:'',greetEn:'Dear {name},',greetAr:'الأستاذ الفاضل / {nameAr}،',
-bodyEn:'Here is your portfolio report for **{period}**.\n\nYour portfolio closed the period at **{balance}**, a return of **{return}**. Below you will find how the balance moved, how your capital is divided between investment and trading and across your wallets, and the result of each wallet.\n\nWe remain committed to managing your capital with discipline and full transparency. If you have any question about this report, simply reply to this email and our team will be glad to help.',
-bodyAr:'نرفق لك تقرير محفظتك عن الفترة **{period}**.\n\nأنهت محفظتك الفترة برصيد **{balance}** بعائد **{return}**. ستجد أدناه حركة الرصيد خلال الفترة، وطريقة توزيع رأس مالك بين الاستثمار والمضاربة وعلى المحافظ، ونتيجة كل محفظة على حدة.\n\nنلتزم دائماً بإدارة رأس مالك بانضباط وشفافية كاملة، وإذا كان لديك أي استفسار عن هذا التقرير يسعدنا الرد عليك.',
+bodyEn:'Here is your portfolio report for **{period}**.\n\nYour portfolio closed the period at **{balance}**, a return of **{return}**, and your final balance after the ElSafQa share is **{final}**. Below you will find how the balance moved, how your capital is divided between investment and trading and across your wallets, and the result of each wallet.\n\nWe remain committed to managing your capital with discipline and full transparency. If you have any question about this report, simply reply to this email and our team will be glad to help.',
+bodyAr:'نرفق لك تقرير محفظتك عن الفترة **{period}**.\n\nأنهت محفظتك الفترة بإجمالي **{balance}** بعائد **{return}**، ورصيدك النهائي بعد خصم حصة الصفقة **{final}**. ستجد أدناه حركة الرصيد خلال الفترة، وطريقة توزيع رأس مالك بين الاستثمار والمضاربة وعلى المحافظ، ونتيجة كل محفظة على حدة.\n\nنلتزم دائماً بإدارة رأس مالك بانضباط وشفافية كاملة، وإذا كان لديك أي استفسار عن هذا التقرير يسعدنا الرد عليك.',
 closeEn:'Best regards,',useEgp:true,rpFee:'',rpNotesEn:'',rpNotesAr:'',wallets:[],
 useStart:false,useAcc:false,useContract:false,useSteps:false,stepsEn:'',stepsAr:'',
 subject:'Your ElSafQa portfolio report · {period}',preheader:'Closing balance {balance}, return {return}.'},
@@ -281,11 +281,11 @@ function calcRp(d){const w=(d.wallets||[]).map(x=>{const s=num(x.start),dep=num(
   return{name:x.name||'Wallet',type:TYPES[x.type]?x.type:'trade',s,dep,wd,e,pl,ret:b>0?pl/b*100:null}});
  const t=w.reduce((a,x)=>({s:a.s+x.s,dep:a.dep+x.dep,wd:a.wd+x.wd,e:a.e+x.e,pl:a.pl+x.pl}),{s:0,dep:0,wd:0,e:0,pl:0});
  const base=t.s+t.dep;
- // ElSafQa's share comes off the profit: the closing balance, the result and the return shown are after it.
- // Per wallet, the share is split over the wallets that made a profit, in proportion to that profit.
- const fee=num(d.rpFee),feeAmt=t.pl>0?Math.round(t.pl*fee)/100:0,posPl=w.reduce((a,x)=>a+Math.max(0,x.pl),0);
- w.forEach(x=>{x.fee=posPl>0?Math.round(feeAmt*Math.max(0,x.pl)/posPl*100)/100:0;x.eGross=x.e;x.e-=x.fee;x.pl-=x.fee;const b=x.s+x.dep;x.ret=b>0?x.pl/b*100:null});
- t.eGross=t.e;t.e-=feeAmt;const netPl=t.pl-feeAmt;t.ret=base>0?netPl/base*100:null;
+ // The portfolio total, the return and each wallet are before ElSafQa's share; the client's final
+ // balance (and net return) at the end of the summary are after it.
+ t.ret=base>0?t.pl/base*100:null;
+ const fee=num(d.rpFee),feeAmt=t.pl>0?Math.round(t.pl*fee)/100:0,netPl=t.pl-feeAmt;
+ t.final=t.e-feeAmt;t.retNet=base>0?netPl/base*100:null;
  const posE=w.reduce((a,x)=>a+Math.max(0,x.e),0);w.forEach(x=>x.share=posE>0?Math.max(0,x.e)/posE*100:0);
  const types=Object.keys(TYPES).map(k=>{const amt=w.filter(x=>x.type===k).reduce((a,x)=>a+Math.max(0,x.e),0);return{k,amt,share:posE>0?amt/posE*100:0,n:w.filter(x=>x.type===k).length}}).filter(x=>x.n);
  return{w,t,types,fee,feeAmt,netPl}}
@@ -294,7 +294,7 @@ function calcRp(d){const w=(d.wallets||[]).map(x=>{const s=num(x.start),dep=num(
 function V(d){if(!d.kind||d.kind==='welcome')return d;
  const ps=d.kind==='payslip'?calcPs(d):null,rp=d.kind==='report'?calcRp(d):null;
  const tk=(s,ar)=>String(s??'').replace(/\{(\w+)\}/g,(m,k)=>({name:d.nameEn,nameAr:d.nameAr||d.nameEn,month:fmtMonth(d.psMonth,ar),
-  net:ps?fm(ps.net,d.cur)+(egpOf(d,ps.net)?` (${egpOf(d,ps.net)})`:''):'',period:period(d,ar),balance:rp?fm(rp.t.e,d.cur)+(egpOf(d,rp.t.e)?` (${egpOf(d,rp.t.e)})`:''):'',return:rp?pctTxt(rp.t.ret,1):''})[k]??m);
+  net:ps?fm(ps.net,d.cur)+(egpOf(d,ps.net)?` (${egpOf(d,ps.net)})`:''):'',period:period(d,ar),final:rp?fm(rp.t.final,d.cur)+(egpOf(d,rp.t.final)?` (${egpOf(d,rp.t.final)})`:''):'',balance:rp?fm(rp.t.e,d.cur)+(egpOf(d,rp.t.e)?` (${egpOf(d,rp.t.e)})`:''):'',return:rp?pctTxt(rp.t.ret,1):''})[k]??m);
  const o={...d,useStart:false,useAcc:false,useContract:false,useSteps:false,greetEn:tk(d.greetEn),greetAr:tk(d.greetAr,1),bodyEn:tk(d.bodyEn),bodyAr:tk(d.bodyAr,1),subject:tk(d.subject),preheader:tk(d.preheader)};
  if(rp){o.roleEn=period(d);o.roleAr=period(d,1)}return o}
 
@@ -334,14 +334,16 @@ function psCard(d,A){CD=d;const c=calcPs(d),cur=d.cur,r=[];
 
 function rpCard(d,A){CD=d;const c=calcRp(d),cur=d.cur,t=c.t;
  const tiles=`<tr><td style="padding:16px 18px 6px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
-<td width="50%" valign="top" style="${F}"><div style="font-size:12px;color:${MUTE};">Closing balance${A?' · <span dir="rtl">الرصيد في النهاية</span>':''}</div><div style="${S}font-size:26px;font-weight:700;color:${GOLD};">${fm(t.e,cur)}</div>${egpOf(d,t.e)?`<div style="font-size:12px;color:${MUTE};">${egpOf(d,t.e)}</div>`:''}</td>
+<td width="50%" valign="top" style="${F}"><div style="font-size:12px;color:${MUTE};">Portfolio total at period end${A?' · <span dir="rtl">إجمالي المحفظة في النهاية</span>':''}</div><div style="${S}font-size:26px;font-weight:700;color:${GOLD};">${fm(t.e,cur)}</div>${egpOf(d,t.e)?`<div style="font-size:12px;color:${MUTE};">${egpOf(d,t.e)}</div>`:''}</td>
 <td width="50%" valign="top" align="right" style="${F}"><div style="font-size:12px;color:${MUTE};">Return${A?' · <span dir="rtl">العائد</span>':''}</div><div style="${S}font-size:26px;font-weight:700;color:${tone(t.ret||0)};">${pctTxt(t.ret,1)}</div></td></tr></table></td></tr>`;
  const r=[tiles,line('Opening balance','الرصيد في البداية',A,fm(t.s,cur),{top:1,egp:eg(t.s)})];
  if(t.dep)r.push(line('Deposits','الإيداعات',A,'+'+fm(t.dep,cur),{egp:eg(t.dep,1)}));if(t.wd)r.push(line('Withdrawals','السحوبات',A,'−'+fm(t.wd,cur),{egp:eg(-t.wd,1)}));
  r.push(line('Profit / loss from trading','الربح / الخسارة من التداول',A,sgm(t.pl,cur),{color:tone(t.pl),egp:eg(t.pl,1)}));
+ if(c.feeAmt)r.push(line('Portfolio total at period end','إجمالي المحفظة في النهاية',A,fm(t.e,cur),{top:1,egp:eg(t.e)}));
  if(c.fee>0){r.push(line(`ElSafQa share (${c.fee}% of profit)`,`حصة الصفقة (${c.fee}% من الربح)`,A,c.feeAmt?'−'+fm(c.feeAmt,cur):fm(0,cur),{egp:eg(-c.feeAmt,1)}));
   r.push(line('Your net profit','صافي ربحك',A,sgm(c.netPl,cur),{color:tone(c.netPl),egp:eg(c.netPl,1)}))}
- r.push(line(c.feeAmt?'Closing balance (after ElSafQa share)':'Closing balance',c.feeAmt?'الرصيد في النهاية (بعد حصة الصفقة)':'الرصيد في النهاية',A,fm(t.e,cur),{big:1,top:1,color:GOLD,egp:egpOf(d,t.e)}));
+ if(c.feeAmt){r.push(line('Your final balance','رصيدك النهائي بعد خصم حصة الصفقة',A,fm(t.final,cur),{big:1,top:1,color:GOLD,egp:egpOf(d,t.final),sub:`After the ElSafQa share · net return <span style="color:${tone(t.retNet||0)};">${pctTxt(t.retNet,1)}</span>`}))}
+ else r.push(line('Closing balance','الرصيد في النهاية',A,fm(t.e,cur),{big:1,top:1,color:GOLD,egp:egpOf(d,t.e)}));
  let out=box('Portfolio summary','ملخص المحفظة',A,r.join(''));
  const al=[`<tr><td style="padding:12px 18px 2px;${F}font-size:14px;color:${MUTE};">Your capital is spread over <b style="color:${INK};">${c.w.length} wallet${c.w.length===1?'':'s'}</b>.${A?`<div dir="rtl" style="text-align:right;">رأس مالك موزع على <b style="color:${INK};">${c.w.length}</b> ${c.w.length===1?'محفظة':'محافظ'}.</div>`:''}</td></tr>`];
  c.types.forEach(x=>al.push(barRow(TYPES[x.k][0],TYPES[x.k][1],A,`${x.share.toFixed(1)}% · ${fm(x.amt,cur)}`,x.share,eg(x.amt))));
@@ -351,13 +353,13 @@ function rpCard(d,A){CD=d;const c=calcRp(d),cur=d.cur,t=c.t;
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:8px;${F}font-size:13px;color:${MUTE};"><tr>
 <td width="50%" style="padding:3px 0;">Opening${A?' · <span dir="rtl">البداية</span>':''}<br><b style="font-size:15px;color:${INK};">${fm(x.s,cur)}</b>${egS(x.s)}</td>
 <td width="50%" align="right" style="padding:3px 0;">Closing${A?' · <span dir="rtl">النهاية</span>':''}<br><b style="font-size:15px;color:${INK};">${fm(x.e,cur)}</b>${egS(x.e)}</td></tr>
-<tr><td style="padding:3px 0;">${c.feeAmt?'Net profit / loss':'Profit / loss'}${A?` · <span dir="rtl">${c.feeAmt?'صافي الربح / الخسارة':'الربح / الخسارة'}</span>`:''}<br><b style="font-size:15px;color:${tone(x.pl)};">${sgm(x.pl,cur)} (${pctTxt(x.ret,1)})</b>${egS(x.pl,1)}</td>
+<tr><td style="padding:3px 0;">Profit / loss${A?' · <span dir="rtl">الربح / الخسارة</span>':''}<br><b style="font-size:15px;color:${tone(x.pl)};">${sgm(x.pl,cur)} (${pctTxt(x.ret,1)})</b>${egS(x.pl,1)}</td>
 <td align="right" style="padding:3px 0;">${x.dep||x.wd?`Deposits / withdrawals${A?' · <span dir="rtl">إيداع / سحب</span>':''}<br><b style="font-size:15px;color:${INK};">+${fm(x.dep,cur)} / −${fm(x.wd,cur)}</b>${eg(x.dep)||eg(x.wd)?`<div style="font-size:11px;font-weight:400;color:${MUTE};">≈ +${egpOf({...CD,useEgp:true},x.dep||0.0001).replace('≈ ','')} / −${egpOf({...CD,useEgp:true},x.wd||0.0001).replace('≈ ','')}</div>`:''}`:''}</td></tr></table>
-${x.fee?`<div style="${F}font-size:12px;color:${MUTE};padding-top:6px;">ElSafQa share from this wallet${A?' · <span dir="rtl">حصة الصفقة من هذه المحفظة</span>':''}: <b style="color:${INK};">−${fm(x.fee,cur)}</b> · before the share: ${fm(x.eGross,cur)}</div>`:''}<div style="${F}font-size:12px;color:${MUTE};padding-top:6px;">${x.share.toFixed(1)}% of your portfolio${A?` · <span dir="rtl">من محفظتك</span>`:''}</div>${bar(x.share)}</td></tr>`).join('');
+<div style="${F}font-size:12px;color:${MUTE};padding-top:6px;">${x.share.toFixed(1)}% of your portfolio${A?` · <span dir="rtl">من محفظتك</span>`:''}</div>${bar(x.share)}</td></tr>`).join('');
  out+=box('Wallet by wallet','تفاصيل كل محفظة',A,ws||line('No wallets yet','',A,'–'));
  const nE=lines(d.rpNotesEn),nA=A?lines(d.rpNotesAr):[];
  if(nE.length||nA.length)out+=box('Highlights','أبرز ما حدث',A,`<tr><td style="padding:12px 18px;${F}font-size:14px;line-height:1.8;color:${INK};">${nE.map(x=>`<div>◆&nbsp; ${md(x)}</div>`).join('')}${nA.map(x=>`<div dir="rtl" style="text-align:right;">◆&nbsp; ${md(x,1)}</div>`).join('')}</td></tr>`);
- out+=`<tr><td style="padding:10px 36px 0;${F}font-size:12px;line-height:1.7;color:${MUTE};">Return = ${c.feeAmt?'net profit or loss (after the ElSafQa share)':'profit or loss'} ÷ (opening balance + deposits).${A?`<div dir="rtl" style="text-align:right;">العائد = ${c.feeAmt?'صافي الربح أو الخسارة (بعد حصة الصفقة)':'الربح أو الخسارة'} ÷ (الرصيد في البداية + الإيداعات).</div>`:''}</td></tr>`;
+ out+=`<tr><td style="padding:10px 36px 0;${F}font-size:12px;line-height:1.7;color:${MUTE};">Return = profit or loss ÷ (opening balance + deposits)${c.feeAmt?'; net return uses the profit after the ElSafQa share':''}.${A?`<div dir="rtl" style="text-align:right;">العائد = الربح أو الخسارة ÷ (الرصيد في البداية + الإيداعات)${c.feeAmt?'، وصافي العائد بعد خصم حصة الصفقة':''}.</div>`:''}</td></tr>`;
  return out}
 
 function psPlain(d){CD=d;const c=calcPs(d),cur=d.cur,o=[d.greetEn,'',d.bodyEn.replace(/\*/g,''),'','PAYSLIP: '+fmtMonth(d.psMonth),'Pay basis: '+BASIS[c.basis][0]];
@@ -370,7 +372,7 @@ function psPlain(d){CD=d;const c=calcPs(d),cur=d.cur,o=[d.greetEn,'',d.bodyEn.re
 function rpPlain(d){CD=d;const c=calcRp(d),cur=d.cur,t=c.t,o=[d.greetEn,'',d.bodyEn.replace(/\*/g,''),'','PORTFOLIO SUMMARY: '+period(d),
  'Opening balance: '+wE(fm(t.s,cur),t.s),'Deposits: +'+wE(fm(t.dep,cur),t.dep),'Withdrawals: -'+wE(fm(t.wd,cur),t.wd),'Profit / loss: '+wE(sgm(t.pl,cur),t.pl,1)];
  if(c.fee>0)o.push(`ElSafQa share (${c.fee}%): -${wE(fm(c.feeAmt,cur),c.feeAmt)}`,'Your net profit: '+wE(sgm(c.netPl,cur),c.netPl,1));
- o.push((c.feeAmt?'Closing balance (after ElSafQa share): ':'Closing balance: ')+wE(fm(t.e,cur),t.e),'Return: '+pctTxt(t.ret,1),'','HOW YOUR CAPITAL IS DIVIDED');c.types.forEach(x=>o.push(`${TYPES[x.k][0]}: ${x.share.toFixed(1)}% (${wE(fm(x.amt,cur),x.amt)})`));
+ o.push('Portfolio total at period end: '+wE(fm(t.e,cur),t.e),'Return: '+pctTxt(t.ret,1),...(c.feeAmt?[`ElSafQa share: -${fm(c.feeAmt,cur)}`,'YOUR FINAL BALANCE: '+wE(fm(t.final,cur),t.final)+' (net return '+pctTxt(t.retNet,1)+')']:[]),'','HOW YOUR CAPITAL IS DIVIDED');c.types.forEach(x=>o.push(`${TYPES[x.k][0]}: ${x.share.toFixed(1)}% (${wE(fm(x.amt,cur),x.amt)})`));
  o.push('','WALLET BY WALLET');c.w.forEach(x=>o.push(`${x.name} (${TYPES[x.type][0]}): ${wE(fm(x.s,cur),x.s)} -> ${wE(fm(x.e,cur),x.e)}, ${wE(sgm(x.pl,cur),x.pl,1)} (${pctTxt(x.ret,1)}), ${x.share.toFixed(1)}% of portfolio`));
  const n=lines(d.rpNotesEn);if(n.length)o.push('','HIGHLIGHTS',...n.map(x=>'- '+x.replace(/\*/g,'')));
  o.push('',d.closeEn,d.sigEn);if(d.lang==='bi')o.push('','----','',d.greetAr,'',d.bodyAr.replace(/\*/g,''),'',d.closeAr,d.sigAr);return o.join('\n')}
