@@ -60,6 +60,9 @@ iframe{border:0;width:640px;max-width:100%;background:#000;transition:width .25s
 .wrow+.wrow{margin-top:10px}
 .calc{background:var(--field);border:1px dashed var(--line);border-radius:10px;padding:10px 12px;font-size:14px;color:var(--mute)}
 .calc b{color:var(--gold)}
+a.btn{display:inline-flex;align-items:center;justify-content:center;padding:10px 14px;border:1px solid var(--line);border-radius:10px;color:inherit;text-decoration:none;font-weight:600;font-size:14px}
+a.btn:hover{border-color:var(--gold);color:var(--gold)}
+.calc.bad{color:#ff6b6f}
 .adj{display:grid;gap:8px}.adjh{margin:0;font-size:13px;color:var(--mute)}
 .arow{display:grid;grid-template-columns:minmax(0,1fr) 7.5rem auto;gap:8px;align-items:end}
 .arow button{padding:10px 12px}
@@ -76,6 +79,13 @@ if (window.top !== window.self) { document.documentElement.dataset.theme = 'dark
 </header>
 <main>
 <section class="form" id="form">
+
+<details open class="dbonly"><summary>Saved emails (database)</summary><div class="grp">
+  <p class="calc" id="dbState" role="status">Starts saving as soon as you edit.</p>
+  <div class="inline"><label>All emails<select id="dbList"><option value="">Loading…</option></select></label><button type="button" id="dbOpen">Open</button></div>
+  <div class="inline"><button type="button" id="dbNew">New email</button><button type="button" id="dbDel">Delete</button><a id="dbCsv" class="btn" href="/api/admin/emails/export" download>Download all (CSV)</a></div>
+  <p class="hint">Every email is saved to the database while you edit it, so you can open it again, change it, or send it later. The CSV opens in Google Sheets or Excel.</p>
+</div></details>
 
 <details open><summary>Template</summary><div class="grp">
   <label>Email type<select id="kind">
@@ -97,6 +107,7 @@ if (window.top !== window.self) { document.documentElement.dataset.theme = 'dark
 </div></details>
 
 <details open><summary>Recipient and role</summary><div class="grp">
+  <label>Recipient email<input id="to" type="text" inputmode="email" autocomplete="off" placeholder="name@example.com (several: separate with commas)"></label>
   <div class="row"><label>Name (English)<input id="nameEn"></label><label class="ar">الاسم (عربي)<input id="nameAr" dir="rtl"></label></div>
   <div class="row" data-kind="welcome payslip"><label>Role (English)<input id="roleEn"></label><label class="ar">المسمى (عربي)<input id="roleAr" dir="rtl"></label></div>
   <div class="row"><label>Greeting (English)<input id="greetEn"></label><label class="ar">التحية (عربي)<input id="greetAr" dir="rtl"></label></div>
@@ -174,7 +185,6 @@ if (window.top !== window.self) { document.documentElement.dataset.theme = 'dark
 <details><summary>Sending and signature</summary><div class="grp">
   <label>Subject<input id="subject"></label>
   <label>Inbox preview line<input id="preheader"></label>
-  <label>Recipient email (for Apps Script)<input id="to" type="email"></label>
   <label>Send as (optional Gmail alias)<input id="fromAlias" type="email" placeholder="support@elsafqa.com"></label>
   <div class="row"><label>Signature (English)<input id="sigEn"></label><label class="ar">التوقيع (عربي)<input id="sigAr" dir="rtl"></label></div>
   <label>Signature line<input id="sigLine"></label>
@@ -193,6 +203,7 @@ if (window.top !== window.self) { document.documentElement.dataset.theme = 'dark
     <button type="button" id="copyHtml">Copy HTML</button>
     <button type="button" id="copyGs">Copy Apps Script</button>
     <button type="button" id="pdf">Download PDF</button>
+    <button type="button" class="pri dbonly" id="sendNow">Send now</button>
     <span class="sp"></span>
     <div class="seg" role="group" aria-label="Preview width"><button type="button" id="wDesk" aria-pressed="true">Desktop</button><button type="button" id="wMob" aria-pressed="false">Phone</button></div>
   </div>
@@ -487,7 +498,7 @@ const HTML = ${JSON.stringify(doc(d,false))};
 `}
 
 const frame=$('frame');let t;
-function render(){clearTimeout(t);t=setTimeout(()=>{const d=read();frame.srcdoc=doc(d,true);calcLines(d);$('msg').textContent='';$('msg').className=''},120)}
+function render(){clearTimeout(t);t=setTimeout(()=>{const d=read();frame.srcdoc=doc(d,true);calcLines(d);sync(d);$('msg').textContent='';$('msg').className=''},120)}
 frame.addEventListener('load',()=>{try{frame.style.height=(frame.contentDocument.documentElement.scrollHeight+8)+'px'}catch(e){}});
 $('form').addEventListener('input',render);
 
@@ -522,9 +533,10 @@ const store=()=>{try{return JSON.parse(localStorage.getItem(KEY)||'{}')}catch(e)
 const put=o=>{try{localStorage.setItem(KEY,JSON.stringify(o));return true}catch(e){return false}};
 function listSaved(){const o=store(),n=Object.keys(o);$('saved').innerHTML=n.length?n.map(k=>`<option>${esc(k)}</option>`).join(''):'<option value="">None saved yet</option>'}
 $('save').onclick=()=>{const n=$('saveName').value.trim();if(!n){say('Give the template a name first.',1);return}const o=store();const d=read();delete d.accPass;o[n]=d;say(put(o)?`Saved “${n}” (password not saved).`:'This browser blocked saving.',!put(o));listSaved();$('saved').value=n};
+$('loadSaved').addEventListener('click',newDoc,true);
 $('loadSaved').onclick=()=>{const n=$('saved').value,o=store();if(o[n]){fill({...BASE,...o[n]});say(`Loaded “${n}”.`)}};
 $('delSaved').onclick=()=>{const n=$('saved').value,o=store();if(!o[n])return;if($('delSaved').dataset.arm!==n){$('delSaved').dataset.arm=n;say(`Click Delete again to remove “${n}”.`,1);return}delete o[n];put(o);$('delSaved').dataset.arm='';listSaved();say(`Deleted “${n}”.`)};
-$('kind').addEventListener('change',()=>{const d=read(),keep={};['lang','sigEn','sigAr','sigLine','logoUrl','emblemUrl','fromAlias','cur','egpRate'].forEach(k=>keep[k]=d[k]);
+$('kind').addEventListener('change',()=>{newDoc();const d=read(),keep={};['lang','sigEn','sigAr','sigLine','logoUrl','emblemUrl','fromAlias','cur','egpRate'].forEach(k=>keep[k]=d[k]);
  fill({...PRESETS[d.kind==='welcome'?'offer':d.kind],...keep});say('Started a new '+(d.kind==='payslip'?'payslip':d.kind==='report'?'portfolio report':'welcome email')+'.')});
 
 /* ---------- fill from the team app (only when opened from the admin account) ---------- */
@@ -533,8 +545,9 @@ async function connectApp(){
  try{const [staff,clients]=await Promise.all([getJSON('/api/admin/staff/names'),getJSON('/api/admin/home-clients')]);
   $('psStaff').innerHTML=staff.items.length?staff.items.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join(''):'<option value="">No staff yet</option>';
   $('rpClient').innerHTML=clients.items.length?clients.items.map(x=>`<option value="${esc(x.key)}">${esc(x.name)}${x.contact?' · '+esc(x.contact):''}</option>`).join(''):'<option value="">No wallets yet</option>';
- }catch(e){document.querySelectorAll('.fromapp').forEach(el=>el.remove());return}
- try{const r=await getJSON('/api/rate');if(!$('egpRate').value){$('egpRate').value=String(r.rate);render()}}catch(e){}}
+ }catch(e){document.querySelectorAll('.fromapp').forEach(el=>el.remove());document.querySelectorAll('.dbonly').forEach(el=>el.hidden=true);return}
+ dbOn=true;loadList();
+ try{const r=await getJSON('/api/rate');if(!$('egpRate').value){$('egpRate').value=String(r.rate);if(!curId)baseline=true;render()}}catch(e){}}
 $('psLoad').onclick=async()=>{const id=Number($('psStaff').value),month=$('psMonth').value||thisMonth();if(!id)return;
  try{const j=await getJSON('/api/admin/staff?month='+encodeURIComponent(month));const s=j.items.find(x=>x.id===id);if(!s){say('That staff member was not found.',1);return}
   const adj=k=>s.adjustments.filter(a=>a.kind===k).map(a=>({label:a.reason||(k==='bonus'?'Bonus':'Deduction'),amount:a.amount}));
@@ -549,7 +562,52 @@ $('rpLoad').onclick=async()=>{const key=$('rpClient').value,from=$('rpFrom').val
   $('nameEn').value=j.name;if(j.pct)$('rpFee').value=String(j.pct);render();say(`Filled ${j.wallets.length} wallet(s) for ${j.name}. Set each wallet's type (investment or speculation).`)}
  catch(e){say('Could not load from the app ('+e.message+').',1)}};
 
+$('loadPreset').addEventListener('click',newDoc,true);
 $('loadPreset').onclick=()=>{fill(PRESETS[$('preset').value]);say('Template loaded.')};
+
+/* ---------- every email kept in the database ---------- */
+// Each change is saved (1.2 s after you stop typing) to the email open now; a new type or template starts a new one.
+let dbOn=false,curId=null,lastSnap='',baseline=true,saveT=null,saving=false,again=false,sendArm=false,delArm=false;
+const KIND={welcome:'Welcome',payslip:'Payslip',report:'Report'};
+const noPass=d=>{const x={...d};delete x.accPass;return x};
+async function api(path,method='GET',body){const r=await fetch('/api/admin/'+path,{method,credentials:'same-origin',cache:'no-store',
+  headers:body?{'Content-Type':'application/json',Accept:'application/json'}:{Accept:'application/json'},body:body?JSON.stringify(body):undefined});
+ const j=await r.json().catch(()=>({}));if(!r.ok||!j.ok){const e=new Error(j.detail||j.error||('HTTP '+r.status));e.code=j.error;throw e}return j}
+function dbState(m,bad){const el=$('dbState');el.textContent=m;el.classList.toggle('bad',!!bad)}
+function newDoc(){curId=null;baseline=true;sendArm=delArm=false;if(dbOn){dbState('New email: it is saved as soon as you edit it.');$('dbList').value=''}}
+function sync(d){const s=JSON.stringify(noPass(d));if(baseline){baseline=false;lastSnap=s;return}
+ if(!dbOn||s===lastSnap)return;lastSnap=s;clearTimeout(saveT);dbState('Saving…');saveT=setTimeout(saveNow,1200)}
+async function saveNow(){clearTimeout(saveT);if(saving){again=true;return}saving=true;
+ const d=read(),v=V(d),body={kind:d.kind||'welcome',title:v.nameEn||v.subject||'Untitled',recipient:d.to||'',subject:v.subject||'',data:noPass(d),text:plain({...d,accPass:d.accPass?'••••••':''})};
+ try{const j=await api(curId?'emails/'+curId:'emails',curId?'PUT':'POST',body);curId=j.item.id;lastSnap=JSON.stringify(noPass(d));
+  dbState(`Saved to the database · ${new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}${j.item.status==='sent'?' · sent before':''}`);await loadList()}
+ catch(e){lastSnap='';dbState('Not saved ('+e.message+'). It tries again with your next change.',1)}
+ finally{saving=false;if(again){again=false;saveNow()}}}
+const when=t=>t?new Date(t).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'';
+async function loadList(){try{const j=await api('emails');
+  $('dbList').innerHTML=(j.items.length?'<option value="">Choose an email…</option>':'<option value="">No saved emails yet</option>')+j.items.map(x=>
+   `<option value="${x.id}">${esc(KIND[x.kind]||x.kind)} · ${esc(x.title||'Untitled')} · ${esc(when(x.updatedAt))}${x.status==='sent'?` · sent ✓${x.sentCount>1?' ×'+x.sentCount:''}`:''}</option>`).join('');
+  if(curId)$('dbList').value=String(curId)}catch(e){}}
+$('dbOpen').onclick=async()=>{const id=Number($('dbList').value);if(!id)return;
+ try{const j=await api('emails/'+id);curId=id;baseline=true;fill({...BASE,...j.item.data});
+  dbState(`Opened “${j.item.title||'Untitled'}”${j.item.status==='sent'?` · sent ${when(j.item.sentAt)} to ${j.item.recipient}`:''}. Changes are saved to it.`)}
+ catch(e){dbState('Could not open it ('+e.message+').',1)}};
+$('dbNew').onclick=()=>{const k=$('kind').value;newDoc();fill({...PRESETS[k==='welcome'?'offer':k],lang:$('lang').value,egpRate:$('egpRate').value})};
+$('dbDel').onclick=async()=>{const id=Number($('dbList').value);if(!id)return;
+ if(!delArm){delArm=true;dbState('Click Delete again to remove this email from the database.',1);return}delArm=false;
+ try{await api('emails/'+id,'DELETE');if(id===curId)newDoc();dbState('Deleted.');loadList()}catch(e){dbState('Could not delete it ('+e.message+').',1)}};
+$('dbList').addEventListener('change',()=>{delArm=false});
+
+// Send now: saves, then sends this email from the website (Resend) and marks it as sent.
+$('sendNow').onclick=async()=>{if(!guard('send'))return;const d=read(),v=V(d),to=(d.to||'').split(/[\s,;]+/).filter(Boolean);
+ if(!to.length||!to.every(x=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x))){say('Add the recipient email first (Recipient and role).',1);$('to').focus();return}
+ if(!sendArm){sendArm=true;say(`Click Send now again to send “${v.subject}” to ${to.join(', ')}.`,1);return}sendArm=false;
+ say('Sending…');
+ try{await saveNow();if(!curId)throw new Error('it could not be saved first');
+  const j=await api(`emails/${curId}/send`,'POST',{to:to.join(', '),subject:v.subject,html:doc(d,false),text:plain(d),archive:d.accPass?doc({...d,accPass:'••••••'},false):undefined});
+  say(`Sent to ${to.join(', ')}. It is marked as sent in Saved emails.`);dbState(`Sent ${when(j.item.sentAt)} to ${j.item.recipient}.`);loadList()}
+ catch(e){say(e.code==='mail_not_configured'?'Sending from the website is not set up yet (RESEND_API_KEY in Vercel). The email is saved; you can still copy it.'
+   :e.code==='bad_recipient'?'Check the recipient email.':'Not sent: '+e.message,1)}};
 
 listSaved();fill(PRESETS.offer);connectApp();
 }
